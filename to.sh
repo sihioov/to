@@ -16,7 +16,8 @@ to() {
 to - quick directory navigation by alias
 
 Usage:
-  to <alias>             cd to aliased path
+  to <alias>             cd to aliased path (exact match, then unique prefix)
+  to <path>              cd to <path> if no alias matches and it is a directory
   to add <alias> [path]  register alias (default: current dir)
   to rm <alias>          remove alias
   to ls                  list all aliases
@@ -76,13 +77,39 @@ EOF
             }' "$_cfg"
             ;;
         *)
+            # 1. exact alias match
             local target
             target="$(awk -F= -v n="$cmd" '$1==n {sub(/^[^=]*=/, ""); print; exit}' "$_cfg")"
-            if [ -z "$target" ]; then
-                echo "to: alias not found: $cmd" >&2
+            if [ -n "$target" ]; then
+                cd "$target" || return $?
+                return 0
+            fi
+
+            # 2. prefix match (unique → cd, ambiguous → error)
+            local matches match_count
+            matches="$(awk -F= -v p="$cmd" 'index($1, p)==1 {print $1}' "$_cfg")"
+            if [ -n "$matches" ]; then
+                match_count="$(printf '%s\n' "$matches" | wc -l | tr -d ' ')"
+                if [ "$match_count" -eq 1 ]; then
+                    local match_name="$matches"
+                    target="$(awk -F= -v n="$match_name" '$1==n {sub(/^[^=]*=/, ""); print; exit}' "$_cfg")"
+                    echo "to: matched '$match_name'" >&2
+                    cd "$target" || return $?
+                    return 0
+                fi
+                echo "to: ambiguous prefix '$cmd', candidates:" >&2
+                printf '%s\n' "$matches" | sed 's/^/  /' >&2
                 return 1
             fi
-            cd "$target" || return $?
+
+            # 3. no alias match — fall back to plain cd if it's a directory
+            if [ -d "$cmd" ]; then
+                cd "$cmd" || return $?
+                return 0
+            fi
+
+            echo "to: not an alias and not a directory: $cmd" >&2
+            return 1
             ;;
     esac
 }
