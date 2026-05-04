@@ -1,0 +1,42 @@
+#compdef to
+# to - zsh completion
+# Source this after compinit (or place this file in fpath).
+
+if ! (( $+functions[compdef] )); then
+    autoload -Uz compinit && compinit -i
+fi
+
+_to() {
+    local cfg
+    cfg="${TO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/to/aliases}"
+    local -a _to_aliases _to_subcommands
+    _to_subcommands=(add rm ls help)
+
+    if [[ -f "$cfg" ]]; then
+        _to_aliases=( ${(f)"$(awk -F= 'NF>=2 {print $1}' "$cfg")"} )
+    fi
+
+    case $CURRENT in
+        2)
+            _alternative \
+                "subcommands:subcommand:(${_to_subcommands[*]})" \
+                "aliases:alias:(${_to_aliases[*]})"
+            ;;
+        3)
+            case "$words[2]" in
+                rm|remove)
+                    _values 'alias' "${_to_aliases[@]}"
+                    ;;
+            esac
+            ;;
+        4)
+            case "$words[2]" in
+                add)
+                    _path_files -/
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+compdef _to to
