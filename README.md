@@ -1,6 +1,6 @@
 # to
 
-Quick directory navigation by alias for `bash` and `zsh`.
+Quick directory navigation by alias for `bash`, `zsh`, and PowerShell.
 
 ```bash
 to add dev ~/code/myapp     # register an alias
@@ -9,6 +9,8 @@ to ls                       # list aliases
 ```
 
 ## Install
+
+### Linux / macOS
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sihioov/to/main/install.sh | bash
@@ -25,6 +27,25 @@ To install elsewhere, set `TO_INSTALL_DIR`:
 
 ```bash
 TO_INSTALL_DIR=~/tools/to bash install.sh
+```
+
+### Windows (PowerShell)
+
+Requires PowerShell 5.1+ and Git.
+
+```powershell
+iex (irm https://raw.githubusercontent.com/sihioov/to/main/install.ps1)
+```
+
+Then restart PowerShell (or `. $PROFILE`).
+
+The installer clones the repo to `~\.to` and dot-sources `to.ps1` from your `$PROFILE`. Tab completion is included automatically.
+
+To install elsewhere, set `TO_INSTALL_DIR`:
+
+```powershell
+$env:TO_INSTALL_DIR = "$HOME\tools\to"
+iex (irm https://raw.githubusercontent.com/sihioov/to/main/install.ps1)
 ```
 
 ## Usage
@@ -90,13 +111,22 @@ The config file is plain text, one `name=path` per line. Safe to edit by hand.
 
 ## Uninstall
 
+**Linux / macOS:**
+
 ```bash
 bash ~/.to/uninstall.sh           # remove install dir + rc lines
 bash ~/.to/uninstall.sh --purge   # also delete ~/.config/to/aliases
 ```
 
-By default `~/.config/to/aliases` is preserved. Pass `--purge` to remove it too.
+**Windows (PowerShell):**
+
+```powershell
+pwsh -File ~\.to\uninstall.ps1          # remove install dir + profile lines
+pwsh -File ~\.to\uninstall.ps1 -Purge   # also delete ~\.config\to\aliases
+```
+
+By default `~/.config/to/aliases` is preserved. Pass `--purge` / `-Purge` to remove it too.
 
 ## How it works
 
-`to` is a shell function (not a binary). A subprocess can't change its parent shell's directory, so `to` must be sourced. The installer adds `source "$INSTALL_DIR/to.sh"` to your shell rc; the function calls `cd` directly in your interactive shell.
+`to` is a shell function (not a binary). A subprocess can't change its parent shell's directory, so `to` must be sourced. On Linux/macOS, the installer adds `source "$INSTALL_DIR/to.sh"` to your shell rc. On Windows, it dot-sources `to.ps1` from `$PROFILE`. In both cases the function calls `cd` / `Set-Location` directly in your interactive shell.
