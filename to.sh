@@ -14,42 +14,77 @@ _to_worktrees() {
     '
 }
 
+# set the caller's color vars (_r _b _dim _red _grn _yel _acc _gld) for output on fd $1.
+# All empty when NO_COLOR is set, or when fd $1 is not a terminal and CLICOLOR_FORCE is unset/0.
+_to_palette() {
+    _r='' _b='' _dim='' _red='' _grn='' _yel='' _acc='' _gld=''
+    [ -z "${NO_COLOR-}" ] || return 0
+    [ "${CLICOLOR_FORCE:-0}" != 0 ] || [ -t "$1" ] || return 0
+    _r=$'\033[0m' _b=$'\033[1m' _dim=$'\033[90m'
+    _red=$'\033[31m' _grn=$'\033[32m' _yel=$'\033[33m' _acc=$'\033[38;5;203m' _gld=$'\033[38;5;220m'
+}
+
+# "to: <msg>" on stderr, with a red "to:"
+_to_err() {
+    _to_palette 2
+    printf '%s%sto:%s %s\n' "$_b" "$_red" "$_r" "$1" >&2
+}
+
+# "to: matched '<name>'" on stderr, gray with the name in the accent color (coral red)
+_to_matched() {
+    _to_palette 2
+    printf "%sto: matched '%s%s%s'%s\n" "$_dim" "$_acc" "$1" "$_dim" "$_r" >&2
+}
+
+# print "<name><TAB><path>" lines from stdin as aligned "name -> path" rows using the
+# current palette; the row whose path equals $1 is marked with '*'
+_to_rows() {
+    awk -F'\t' -v cur="$1" -v r="$_r" -v b="$_b" -v dim="$_dim" -v gld="$_gld" -v acc="$_acc" '
+        NF >= 2 {
+            path = substr($0, length($1) + 2)
+            mark = (path == cur) ? gld "*" r : " "
+            printf "%s %s%s%-20s%s %s->%s %s\n", mark, b, acc, $1, r, dim, r, path
+        }'
+}
+
 to() {
     local _cfg="$TO_CONFIG"
     mkdir -p "$(dirname "$_cfg")" 2>/dev/null
     [ -f "$_cfg" ] || touch "$_cfg"
+    local _r _b _dim _red _grn _yel _acc _gld
 
     local cmd="$1"
     case "$cmd" in
         ""|help|-h|--help)
-            cat <<'EOF'
-to - quick directory navigation by alias
+            _to_palette 1
+            cat <<EOF
+${_b}to${_r} - quick directory navigation by alias
 
-Usage:
-  to <alias>             cd to aliased path (exact match, then unique prefix)
-  to <path>              cd to <path> if no alias matches and it is a directory
-  to add <alias> [path]  register alias (default: current dir)
-  to rm <alias>          remove alias
-  to ls                  list all aliases
-  to wk [branch]         cd to the git worktree of <branch> (no arg: list worktrees)
-  to help                show this help
+${_b}Usage:${_r}
+  ${_acc}to <alias>${_r}             cd to aliased path (exact match, then unique prefix)
+  ${_acc}to <path>${_r}              cd to <path> if no alias matches and it is a directory
+  ${_acc}to add <alias> [path]${_r}  register alias (default: current dir)
+  ${_acc}to rm <alias>${_r}          remove alias
+  ${_acc}to ls${_r}                  list all aliases
+  ${_acc}to wk [branch]${_r}         cd to the git worktree of <branch> (no arg: list worktrees)
+  ${_acc}to help${_r}                show this help
 
-Config file: $TO_CONFIG (default: ~/.config/to/aliases)
+${_dim}Config file: \$TO_CONFIG (default: ~/.config/to/aliases)${_r}
 EOF
             ;;
         add)
             local name="$2" dest="${3:-$PWD}"
             if [ -z "$name" ]; then
-                echo "to: usage: to add <alias> [path]" >&2
+                _to_err "usage: to add <alias> [path]"
                 return 1
             fi
             case "$name" in
                 *[!A-Za-z0-9_-]*|"")
-                    echo "to: alias name must match [A-Za-z0-9_-]+" >&2
+                    _to_err "alias name must match [A-Za-z0-9_-]+"
                     return 1 ;;
             esac
             if [ ! -d "$dest" ]; then
-                echo "to: not a directory: $dest" >&2
+                _to_err "not a directory: $dest"
                 return 1
             fi
             dest="$(cd "$dest" && pwd)"
@@ -58,44 +93,48 @@ EOF
             awk -F= -v n="$name" '$1!=n' "$_cfg" > "$tmp"
             printf '%s=%s\n' "$name" "$dest" >> "$tmp"
             mv "$tmp" "$_cfg"
-            echo "to: added '$name' -> $dest"
+            _to_palette 1
+            printf "%s%sto:%s added '%s%s%s' -> %s\n" "$_b" "$_grn" "$_r" "$_acc" "$name" "$_r" "$dest"
             ;;
         rm|remove)
             local name="$2"
             if [ -z "$name" ]; then
-                echo "to: usage: to rm <alias>" >&2
+                _to_err "usage: to rm <alias>"
                 return 1
             fi
             if ! awk -F= -v n="$name" '$1==n {f=1; exit} END {exit !f}' "$_cfg"; then
-                echo "to: alias not found: $name" >&2
+                _to_err "alias not found: $name"
                 return 1
             fi
             local tmp
             tmp="$(mktemp)" || return 1
             awk -F= -v n="$name" '$1!=n' "$_cfg" > "$tmp"
             mv "$tmp" "$_cfg"
-            echo "to: removed '$name'"
+            _to_palette 1
+            printf "%s%sto:%s removed '%s%s%s'\n" "$_b" "$_grn" "$_r" "$_acc" "$name" "$_r"
             ;;
         ls|list)
+            _to_palette 1
             if [ ! -s "$_cfg" ]; then
-                echo "to: no aliases yet. try: to add <name> [path]"
+                printf '%sto: no aliases yet. try:%s %sto add <name> [path]%s\n' "$_dim" "$_r" "$_acc" "$_r"
                 return 0
             fi
             awk -F= 'NF>=2 {
                 name=$1
                 sub(/^[^=]*=/, "")
-                printf "  %-20s -> %s\n", name, $0
-            }' "$_cfg"
+                print name "\t" $0
+            }' "$_cfg" | _to_rows "$PWD"
             ;;
         wk)
             if ! git rev-parse --git-dir >/dev/null 2>&1; then
-                echo "to: not inside a git repository" >&2
+                _to_err "not inside a git repository"
                 return 1
             fi
             local wts name="$2"
             wts="$(_to_worktrees)"
             if [ -z "$name" ]; then
-                printf '%s\n' "$wts" | awk -F'\t' 'NF>=2 {printf "  %-20s -> %s\n", $1, $2}'
+                _to_palette 1
+                printf '%s\n' "$wts" | _to_rows "$(git rev-parse --show-toplevel 2>/dev/null)"
                 return 0
             fi
 
@@ -126,17 +165,18 @@ EOF
                     else    { for (i = 1; i <= np; i++) print p[i] }
                 }')"
             if [ -z "$matches" ]; then
-                echo "to: no worktree matching '$name'" >&2
+                _to_err "no worktree matching '$name'"
                 return 1
             fi
             match_count="$(printf '%s\n' "$matches" | wc -l | tr -d ' ')"
             if [ "$match_count" -eq 1 ]; then
-                echo "to: matched '$(printf '%s' "$matches" | cut -f1)'" >&2
+                _to_matched "$(printf '%s' "$matches" | cut -f1)"
                 cd "$(printf '%s' "$matches" | cut -f2-)" || return $?
                 return 0
             fi
-            echo "to: ambiguous worktree '$name', candidates:" >&2
-            printf '%s\n' "$matches" | awk -F'\t' '{printf "  %-20s -> %s\n", $1, $2}' >&2
+            _to_palette 2
+            printf "%sto: ambiguous worktree '%s', candidates:%s\n" "$_yel" "$name" "$_r" >&2
+            printf '%s\n' "$matches" | _to_rows "$(git rev-parse --show-toplevel 2>/dev/null)" >&2
             return 1
             ;;
         *)
@@ -156,12 +196,17 @@ EOF
                 if [ "$match_count" -eq 1 ]; then
                     local match_name="$matches"
                     target="$(awk -F= -v n="$match_name" '$1==n {sub(/^[^=]*=/, ""); print; exit}' "$_cfg")"
-                    echo "to: matched '$match_name'" >&2
+                    _to_matched "$match_name"
                     cd "$target" || return $?
                     return 0
                 fi
-                echo "to: ambiguous prefix '$cmd', candidates:" >&2
-                printf '%s\n' "$matches" | sed 's/^/  /' >&2
+                _to_palette 2
+                printf "%sto: ambiguous prefix '%s', candidates:%s\n" "$_yel" "$cmd" "$_r" >&2
+                awk -F= -v p="$cmd" 'index($1, p)==1 {
+                    name=$1
+                    sub(/^[^=]*=/, "")
+                    print name "\t" $0
+                }' "$_cfg" | _to_rows "$PWD" >&2
                 return 1
             fi
 
@@ -171,7 +216,7 @@ EOF
                 return 0
             fi
 
-            echo "to: not an alias and not a directory: $cmd" >&2
+            _to_err "not an alias and not a directory: $cmd"
             return 1
             ;;
     esac
