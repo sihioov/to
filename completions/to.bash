@@ -13,7 +13,7 @@ _to_complete() {
             aliases=$(awk -F= 'NF>=2 {print $1}' "$cfg")
         fi
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "add rm ls help ${aliases}" -- "$cur") )
+        COMPREPLY=( $(compgen -W "add rm ls wk help ${aliases}" -- "$cur") )
         return 0
     fi
 
@@ -30,6 +30,12 @@ _to_complete() {
             if [ "$COMP_CWORD" -eq 3 ]; then
                 # shellcheck disable=SC2207
                 COMPREPLY=( $(compgen -d -- "$cur") )
+            fi
+            ;;
+        wk)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                # shellcheck disable=SC2207
+                COMPREPLY=( $(compgen -W "$(_to_worktrees | cut -f1)" -- "$cur") )
             fi
             ;;
     esac

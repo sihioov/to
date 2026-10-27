@@ -56,6 +56,7 @@ iex (irm https://raw.githubusercontent.com/sihioov/to/main/install.ps1)
 | `to add <alias> [path]` | register alias (path defaults to `$PWD`) |
 | `to rm <alias>`         | remove alias                             |
 | `to ls`                 | list all aliases                         |
+| `to wk [branch]`        | `cd` to a git worktree by branch name    |
 | `to help`               | show help                                |
 
 Examples:
@@ -88,14 +89,38 @@ to ../sibling    # relative paths work
 to dev           # alias wins over a literal ./dev directory
 ```
 
+### Git worktrees
+
+`to wk <branch>` cd's to the [git worktree](https://git-scm.com/docs/git-worktree) that has `<branch>` checked out, in whatever repo you are currently in. No alias needed: paths come from `git worktree list`, so it works from the main checkout or from any of its worktrees.
+
+```bash
+cd ~/code/oneagent
+to wk                  # list worktrees of this repo
+#   main                 -> /home/you/code/oneagent
+#   feature/pms          -> /home/you/code/oneagent-pms
+#   feature/pms-api      -> /home/you/code/oneagent-pms-api
+to wk feature/pms      # cd to /home/you/code/oneagent-pms
+to wk main             # and back to the main checkout
+```
+
+`to wk <arg>` resolves `<arg>` in this order:
+
+1. **Exact branch name** — `to wk feature/pms`.
+2. **Exact segment** — branch names are split on `/`, so `to wk pms` matches `feature/pms` (and not `feature/pms-api`). Prints `to: matched '<branch>'`.
+3. **Prefix** — of the whole name or of any segment, so `to wk log` matches `fix/login`. Prints `to: matched '<branch>'`.
+4. **Ambiguous** — if step 2 or 3 matches more than one worktree (`to wk feature`, `to wk fea`), prints all candidates and refuses to `cd`.
+
+Worktrees with a detached `HEAD` are not listed or matched. Since `wk` is a subcommand, an alias named `wk` can't be reached with `to wk` (same as `add`, `rm`, `ls`).
+
 ## Tab completion
 
 Pressing `<Tab>` after `to` lists registered aliases and subcommands:
 
 ```bash
-to <Tab>           # → add  rm  ls  help  dev  cur
+to <Tab>           # → add  rm  ls  wk  help  dev  cur
 to rm <Tab>        # → dev  cur            (only existing aliases)
 to add foo <Tab>   # → directory completion
+to wk <Tab>        # → main  feature/pms   (branches of this repo's worktrees)
 ```
 
 The installer wires up completion for the detected shell automatically.

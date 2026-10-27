@@ -10,7 +10,7 @@ _to() {
     local cfg
     cfg="${TO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/to/aliases}"
     local -a _to_aliases _to_subcommands
-    _to_subcommands=(add rm ls help)
+    _to_subcommands=(add rm ls wk help)
 
     if [[ -f "$cfg" ]]; then
         _to_aliases=( ${(f)"$(awk -F= 'NF>=2 {print $1}' "$cfg")"} )
@@ -26,6 +26,11 @@ _to() {
             case "$words[2]" in
                 rm|remove)
                     _values 'alias' "${_to_aliases[@]}"
+                    ;;
+                wk)
+                    local -a _to_branches
+                    _to_branches=( ${(f)"$(_to_worktrees | cut -f1)"} )
+                    (( ${#_to_branches} )) && _values 'worktree' "${_to_branches[@]}"
                     ;;
             esac
             ;;
