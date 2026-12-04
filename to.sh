@@ -4,6 +4,9 @@
 
 : "${TO_CONFIG:=${XDG_CONFIG_HOME:-$HOME/.config}/to/aliases}"
 
+# the directory this file was sourced from: the git clone that `to update` pulls
+_TO_DIR="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+
 # print "<branch><TAB><path>" for each worktree of the current repo that has a branch checked out
 _to_worktrees() {
     git worktree list --porcelain 2>/dev/null | awk '
@@ -67,6 +70,7 @@ ${_b}Usage:${_r}
   ${_acc}to rm <alias>${_r}          remove alias
   ${_acc}to ls${_r}                  list all aliases
   ${_acc}to wk [branch]${_r}         cd to the git worktree of <branch> (no arg: list worktrees)
+  ${_acc}to update${_r}              pull the latest version of to and reload it
   ${_acc}to help${_r}                show this help
 
 ${_dim}Config file: \$TO_CONFIG (default: ~/.config/to/aliases)${_r}
@@ -178,6 +182,42 @@ EOF
             printf "%sto: ambiguous worktree '%s', candidates:%s\n" "$_yel" "$name" "$_r" >&2
             printf '%s\n' "$matches" | _to_rows "$(git rev-parse --show-toplevel 2>/dev/null)" >&2
             return 1
+            ;;
+        update)
+            local dir="${_TO_DIR-}" old new
+            if [ -z "$dir" ] || [ ! -f "$dir/to.sh" ]; then
+                _to_err "can't find the install dir; source to.sh again or reinstall"
+                return 1
+            fi
+            if [ ! -e "$dir/.git" ]; then
+                _to_err "$dir is not a git clone, so it can't update itself; reinstall (see README)"
+                return 1
+            fi
+            if ! command -v git >/dev/null 2>&1; then
+                _to_err "git is required for 'to update'"
+                return 1
+            fi
+            old="$(git -C "$dir" rev-parse --short HEAD)" || return 1
+            if ! git -C "$dir" pull --ff-only --quiet; then
+                _to_err "update failed: 'git pull --ff-only' in $dir"
+                return 1
+            fi
+            new="$(git -C "$dir" rev-parse --short HEAD)" || return 1
+            _to_palette 1
+            if [ "$old" = "$new" ]; then
+                printf '%sto: already up to date (%s)%s\n' "$_dim" "$new" "$_r"
+                return 0
+            fi
+            printf '%s%sto:%s updated %s -> %s\n' "$_b" "$_grn" "$_r" "$old" "$new"
+            git --no-pager -C "$dir" log --format='  %h %s' "$old..$new"
+            # load the new version into this shell
+            . "$dir/to.sh"
+            if [ -n "${ZSH_VERSION-}" ]; then
+                [ ! -f "$dir/completions/_to" ] || . "$dir/completions/_to"
+            elif [ -n "${BASH_VERSION-}" ]; then
+                [ ! -f "$dir/completions/to.bash" ] || . "$dir/completions/to.bash"
+            fi
+            return 0
             ;;
         *)
             # 1. exact alias match

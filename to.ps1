@@ -77,6 +77,8 @@ function to {
     $cfgDir = Split-Path $cfg
     # output piped into another command (e.g. `to ls | Select-String`) stays plain
     $piped = $MyInvocation.PipelinePosition -lt $MyInvocation.PipelineLength
+    # the file this function was dot-sourced from: its directory is the git clone `to update` pulls
+    $selfFile = $MyInvocation.MyCommand.ScriptBlock.File
 
     if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null }
     if (-not (Test-Path $cfg)) { New-Item -ItemType File -Path $cfg -Force | Out-Null }
@@ -94,6 +96,7 @@ $($p.B)Usage:$($p.R)
   $($p.Acc)to rm <alias>$($p.R)          remove alias
   $($p.Acc)to ls$($p.R)                  list all aliases
   $($p.Acc)to wk [branch]$($p.R)         cd to the git worktree of <branch> (no arg: list worktrees)
+  $($p.Acc)to update$($p.R)              pull the latest version of to
   $($p.Acc)to help$($p.R)                show this help
 
 $($p.Dim)Config file: $cfg$($p.R)
@@ -173,6 +176,31 @@ $($p.Dim)Config file: $cfg$($p.R)
             }
             Write-Error "to: no worktree matching '$Arg1'"
         }
+        'update' {
+            $dir = if ($selfFile) { Split-Path -Parent $selfFile } else { '' }
+            if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'to.ps1'))) {
+                Write-Error "to: can't find the install dir; dot-source to.ps1 again or reinstall"
+                return
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $dir '.git'))) {
+                Write-Error "to: $dir is not a git clone, so it can't update itself; reinstall (see README)"
+                return
+            }
+            if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+                Write-Error "to: git is required for 'to update'"
+                return
+            }
+            $old = git -C $dir rev-parse --short HEAD
+            git -C $dir pull --ff-only --quiet
+            if ($LASTEXITCODE -ne 0) { Write-Error "to: update failed: 'git pull --ff-only' in $dir"; return }
+            $new = git -C $dir rev-parse --short HEAD
+            $p = _to_palette
+            if ($old -eq $new) { Write-Host "$($p.Dim)to: already up to date ($new)$($p.R)"; return }
+            Write-Host "$($p.B)$($p.Grn)to:$($p.R) updated $old -> $new"
+            git --no-pager -C $dir log --format='  %h %s' "$old..$new" | Write-Host
+            # a function can't re-dot-source to.ps1 into the global scope, so reload from the prompt
+            Write-Host "$($p.Dim)to: run '. `$PROFILE' or open a new PowerShell to load it$($p.R)"
+        }
         default {
             $map = _to_read $cfg
 
@@ -208,7 +236,7 @@ Register-ArgumentCompleter -CommandName 'to' -ScriptBlock {
 
     $cfg = if ($env:TO_CONFIG) { $env:TO_CONFIG } else { "$env:USERPROFILE\.config\to\aliases" }
     $tokens = $commandAst.CommandElements
-    $subcommands = 'add', 'rm', 'ls', 'wk', 'help'
+    $subcommands = 'add', 'rm', 'ls', 'wk', 'update', 'help'
 
     $aliases = @()
     if (Test-Path $cfg) {

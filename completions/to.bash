@@ -13,7 +13,7 @@ _to_complete() {
             aliases=$(awk -F= 'NF>=2 {print $1}' "$cfg")
         fi
         # shellcheck disable=SC2207
-        COMPREPLY=( $(compgen -W "add rm ls wk help ${aliases}" -- "$cur") )
+        COMPREPLY=( $(compgen -W "add rm ls wk update help ${aliases}" -- "$cur") )
         return 0
     fi
 

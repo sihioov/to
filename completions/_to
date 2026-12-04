@@ -10,7 +10,7 @@ _to() {
     local cfg
     cfg="${TO_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/to/aliases}"
     local -a _to_aliases _to_subcommands
-    _to_subcommands=(add rm ls wk help)
+    _to_subcommands=(add rm ls wk update help)
 
     if [[ -f "$cfg" ]]; then
         _to_aliases=( ${(f)"$(awk -F= 'NF>=2 {print $1}' "$cfg")"} )

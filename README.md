@@ -57,6 +57,7 @@ iex (irm https://raw.githubusercontent.com/sihioov/to/main/install.ps1)
 | `to rm <alias>`         | remove alias                             |
 | `to ls`                 | list all aliases                         |
 | `to wk [branch]`        | `cd` to a git worktree by branch name    |
+| `to update`             | update `to` itself to the latest version |
 | `to help`               | show help                                |
 
 Examples:
@@ -110,14 +111,33 @@ to wk main             # and back to the main checkout
 3. **Prefix** — of the whole name or of any segment, so `to wk log` matches `fix/login`. Prints `to: matched '<branch>'`.
 4. **Ambiguous** — if step 2 or 3 matches more than one worktree (`to wk feature`, `to wk fea`), prints all candidates and refuses to `cd`.
 
-Worktrees with a detached `HEAD` are not listed or matched. Since `wk` is a subcommand, an alias named `wk` can't be reached with `to wk` (same as `add`, `rm`, `ls`).
+Worktrees with a detached `HEAD` are not listed or matched. Since `wk` is a subcommand, an alias named `wk` can't be reached with `to wk` (same as `add`, `rm`, `ls`, `update`).
+
+## Update
+
+```bash
+to update
+# to: updated 27719af -> 1a2b3c4
+#   1a2b3c4 feat(update): add `to update`
+```
+
+`to update` runs `git pull --ff-only` in the directory `to` was loaded from (`~/.to` by default) and lists the commits it brought in. In bash and zsh the new version is loaded into the current shell right away. In PowerShell, run `. $PROFILE` or open a new window afterwards. Your aliases are not touched.
+
+If the install has local changes that block a fast-forward, `to update` stops and leaves it as it was.
+
+It needs a git clone, which is what the one-line installers create. Running `bash install.sh` from a clone copies the files instead, and that copy can't update itself. Move it aside and reinstall once:
+
+```bash
+mv ~/.to ~/.to.old
+curl -fsSL https://raw.githubusercontent.com/sihioov/to/main/install.sh | bash
+```
 
 ## Tab completion
 
 Pressing `<Tab>` after `to` lists registered aliases and subcommands:
 
 ```bash
-to <Tab>           # → add  rm  ls  wk  help  dev  cur
+to <Tab>           # → add  rm  ls  wk  update  help  dev  cur
 to rm <Tab>        # → dev  cur            (only existing aliases)
 to add foo <Tab>   # → directory completion
 to wk <Tab>        # → main  feature/pms   (branches of this repo's worktrees)
