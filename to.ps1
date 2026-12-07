@@ -204,11 +204,13 @@ $($p.Dim)Config file: $cfg$($p.R)
         default {
             $map = _to_read $cfg
 
-            # 1. exact alias match
-            if ($map.Contains($Cmd)) { Set-Location ([string]$map[$Cmd]); return }
+            # 1. exact alias match (case-sensitive; the map's own lookup ignores case)
+            if ($map.Keys -ccontains $Cmd) { Set-Location ([string]$map[$Cmd]); return }
 
-            # 2. prefix match
-            $prefixMatches = @($map.Keys | Where-Object { $_.StartsWith($Cmd) })
+            # 2. prefix match, ignoring case; an alias equal to $Cmd but for case beats longer ones
+            $prefixMatches = @($map.Keys | Where-Object { $_.StartsWith($Cmd, [System.StringComparison]::OrdinalIgnoreCase) })
+            $sameName = @($prefixMatches | Where-Object { $_ -eq $Cmd })
+            if ($sameName.Count -gt 0) { $prefixMatches = $sameName }
             if ($prefixMatches.Count -eq 1) {
                 _to_matched $prefixMatches[0]
                 Set-Location ([string]$map[$prefixMatches[0]])

@@ -79,8 +79,8 @@ Alias names are restricted to `[A-Za-z0-9_-]`.
 `to <arg>` resolves `<arg>` in this order:
 
 1. **Exact alias match** — `to dev` always wins if alias `dev` exists, even if `./dev` is also a directory.
-2. **Unique prefix match** — `to de` cd's to `dev` if it is the only alias starting with `de`. Prints `to: matched 'dev'` so you know which one matched.
-3. **Ambiguous prefix** — if multiple aliases start with `<arg>`, prints all candidates with their paths and refuses to `cd`.
+2. **Unique prefix match, ignoring case** — `to de` (or `to DE`) cd's to `dev` if it is the only alias starting with `de` in any case. An alias that equals `<arg>` but for case beats longer ones, so `to DEV` picks `dev` over `dev-api`. Prints `to: matched 'dev'` so you know which one matched.
+3. **Ambiguous prefix** — if multiple aliases start with `<arg>` (ignoring case), prints all candidates with their paths and refuses to `cd`.
 4. **Directory fallback** — if no alias (exact or prefix) matches and `<arg>` is an existing directory (absolute, relative, or `~`-expanded), `to` `cd`'s there.
 5. **Otherwise** — errors with `to: not an alias and not a directory: <arg>`.
 

@@ -228,25 +228,33 @@ EOF
                 return 0
             fi
 
-            # 2. prefix match (unique → cd, ambiguous → error)
+            # 2. prefix match, ignoring case (unique → cd, ambiguous → error); an alias
+            #    equal to <arg> but for case beats longer ones. Prints "<name><TAB><path>".
             local matches match_count
-            matches="$(awk -F= -v p="$cmd" 'index($1, p)==1 {print $1}' "$_cfg")"
+            matches="$(awk -F= -v p="$cmd" '
+                BEGIN { q = tolower(p) }
+                NF < 2 { next }
+                {
+                    n = tolower($1)
+                    if (index(n, q) != 1) next
+                    line = $1 "\t" substr($0, length($1) + 2)
+                    if (n == q) e[++ne] = line
+                    else        a[++na] = line
+                }
+                END {
+                    if (ne) { for (i = 1; i <= ne; i++) print e[i] }
+                    else    { for (i = 1; i <= na; i++) print a[i] }
+                }' "$_cfg")"
             if [ -n "$matches" ]; then
                 match_count="$(printf '%s\n' "$matches" | wc -l | tr -d ' ')"
                 if [ "$match_count" -eq 1 ]; then
-                    local match_name="$matches"
-                    target="$(awk -F= -v n="$match_name" '$1==n {sub(/^[^=]*=/, ""); print; exit}' "$_cfg")"
-                    _to_matched "$match_name"
-                    cd "$target" || return $?
+                    _to_matched "$(printf '%s' "$matches" | cut -f1)"
+                    cd "$(printf '%s' "$matches" | cut -f2-)" || return $?
                     return 0
                 fi
                 _to_palette 2
                 printf "%sto: ambiguous prefix '%s', candidates:%s\n" "$_yel" "$cmd" "$_r" >&2
-                awk -F= -v p="$cmd" 'index($1, p)==1 {
-                    name=$1
-                    sub(/^[^=]*=/, "")
-                    print name "\t" $0
-                }' "$_cfg" | _to_rows "$PWD" >&2
+                printf '%s\n' "$matches" | _to_rows "$PWD" >&2
                 return 1
             fi
 
